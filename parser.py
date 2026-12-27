@@ -7,24 +7,30 @@ from datetime import datetime, timezone, timedelta
 TZ = timezone(timedelta(hours=7))
 
 CITIES_MAP = {
-    "с. Алтайское": ["алтайск", "алтайское", "алтайского района"],
+    "с. Алтайское": ["алтайск", "алтайское", "алтайского района", "белокурихинские мэс"],
     "г. Белокуриха": ["белокурих"],
     "г. Бийск": ["бийск"],
     "г. Барнаул": ["барнаул"],
     "г. Горно-Алтайск": ["горно-алтайск", "горноалтайск"],
-    "с. Манжерок": ["манжерок"]
+    "с. Манжерок": ["манжерок", "майминск"]
 }
 
 KEYWORDS = [
     "отключен", "отключат", "без света", "без воды", "электроэнерг",
     "водоснабж", "теплоснабж", "ограничение подачи", "плановые работы",
-    "аварийн", "рэс", "еддс", "водоканал"
+    "аварийн", "рэс", "еддс", "водоканал", "мэс", "подстанц"
 ]
 
-RSS_SOURCES = [
-    "https://" + "www.amic.ru/rss/",
-    "https://" + "altapress.ru/rss",
-    "https://" + "www.gorno-altaisk.info/feed"
+DIRECT_PAGES = [
+    "https://" + "www.rosseti-sib.ru/otkluchenie-energii/",
+    "https://" + "altke.ru/fizicheskim-litsam/planovye-otklyucheniya/",
+    "https://" + "altke.ru/press-sluzhba/news/",
+    "https://" + "sk-altke.ru/",
+    "https://" + "www.bsk22.ru/consumers/graphics_power_outage/"
+]
+
+VK_GROUPS = [
+    "club229707176"
 ]
 
 TG_CHANNELS = [
@@ -35,14 +41,29 @@ TG_CHANNELS = [
     "novosti_altaya"
 ]
 
+RSS_SOURCES = [
+    "https://" + "www.amic.ru/rss/",
+    "https://" + "altapress.ru/rss",
+    "https://" + "www.gorno-altaisk.info/feed"
+]
+
 def fetch_url(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        return resp.read().decode("utf-8", errors="ignore")
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Accept-Language": "ru-RU,ru;q=0.9"
+    })
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        raw = resp.read()
+        for enc in ("utf-8", "windows-1251"):
+            try:
+                return raw.decode(enc)
+            except Exception:
+                continue
+        return raw.decode("utf-8", errors="ignore")
 
 def detect_type(text):
     t = text.lower()
-    if any(w in t for w in ["свет", "электро", "рэс", "лэн", "вл-"]):
+    if any(w in t for w in ["свет", "электро", "рэс", "лэн", "вл-", "мэс", "россети"]):
         return "⚡ СВЕТ"
     if any(w in t for w in ["вод", "водоканал", "водопровод"]):
         return "💧 ВОДА"
@@ -55,20 +76,31 @@ def detect_type(text):
 def clean_text(raw):
     txt = re.sub(r"<[^>]+>", " ", raw)
     txt = re.sub(r"\s+", " ", txt).strip()
-    return txt[:320] + ("..." if len(txt) > 320 else "")
+    return txt[:380] + ("..." if len(txt) > 380 else "")
 
 def collect():
     items = []
-    for rss in RSS_SOURCES:
+
+    for page in DIRECT_PAGES:
         try:
-            xml_data = fetch_url(rss)
-            root = ET.fromstring(xml_data)
-            for item in root.findall(".//item")[:25]:
-                title = (item.findtext("title") or "")
-                desc = (item.findtext("description") or "")
-                link = (item.findtext("link") or "")
-                full = clean_text(f"{title}. {desc}")
-                items.append((full, link))
+            html = fetch_url(page)
+            blocks = re.findall(r'<(?:p|div|tr|li|article)[^>]*>(.*?)</(?:p|div|tr|li|article)>', html, re.S)
+            for b in blocks:
+                txt = clean_text(b)
+                if 35 <= len(txt) <= 450:
+                    items.append((txt, page))
+        except Exception:
+            pass
+
+    for vk in VK_GROUPS:
+        try:
+            vk_url = "https://" + "https://vk.com" + vk
+            html = fetch_url(vk_url)
+            posts = re.findall(r'<div class="pi_text"[^>]*>(.*?)</div>', html, re.S)
+            for p in posts[:15]:
+                txt = clean_text(p)
+                if len(txt) > 25:
+                    items.append((txt, vk_url))
         except Exception:
             pass
 
@@ -78,8 +110,19 @@ def collect():
             html = fetch_url(tg_url)
             blocks = re.findall(r'<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>', html, re.S)
             for b in blocks[-15:]:
-                full = clean_text(b)
-                items.append((full, tg_url))
+                items.append((clean_text(b), tg_url))
+        except Exception:
+            pass
+
+    for rss in RSS_SOURCES:
+        try:
+            xml_data = fetch_url(rss)
+            root = ET.fromstring(xml_data)
+            for item in root.findall(".//item")[:25]:
+                title = (item.findtext("title") or "")
+                desc = (item.findtext("description") or "")
+                link = (item.findtext("link") or "")
+                items.append((clean_text(f"{title}. {desc}"), link))
         except Exception:
             pass
 
