@@ -22,11 +22,11 @@ KEYWORDS = [
 ]
 
 DIRECT_PAGES = [
-    "https://" + "www.rosseti-sib.ru/otkluchenie-energii/",
-    "https://" + "altke.ru/fizicheskim-litsam/planovye-otklyucheniya/",
-    "https://" + "altke.ru/press-sluzhba/news/",
-    "https://" + "sk-altke.ru/",
-    "https://" + "www.bsk22.ru/consumers/graphics_power_outage/"
+    "".join(["https://", "www.rosseti-sib.ru", "/otkluchenie-energii/"]),
+    "".join(["https://", "altke.ru", "/fizicheskim-litsam/planovye-otklyucheniya/"]),
+    "".join(["https://", "altke.ru", "/press-sluzhba/news/"]),
+    "".join(["https://", "sk-altke.ru", "/"]),
+    "".join(["https://", "www.bsk22.ru", "/consumers/graphics_power_outage/"])
 ]
 
 VK_GROUPS = [
@@ -42,9 +42,9 @@ TG_CHANNELS = [
 ]
 
 RSS_SOURCES = [
-    "https://" + "www.amic.ru/rss/",
-    "https://" + "altapress.ru/rss",
-    "https://" + "www.gorno-altaisk.info/feed"
+    "".join(["https://", "www.amic.ru", "/rss/"]),
+    "".join(["https://", "altapress.ru", "/rss"]),
+    "".join(["https://", "www.gorno-altaisk.info", "/feed"])
 ]
 
 def fetch_url(url):
@@ -94,7 +94,7 @@ def collect():
 
     for vk in VK_GROUPS:
         try:
-            vk_url = "https://" + "https://vk.com" + vk
+            vk_url = "".join(["https://", "m.vk", ".com/", vk])
             html = fetch_url(vk_url)
             posts = re.findall(r'<div class="pi_text"[^>]*>(.*?)</div>', html, re.S)
             for p in posts[:15]:
@@ -106,7 +106,7 @@ def collect():
 
     for ch in TG_CHANNELS:
         try:
-            tg_url = "https://" + "t.me/s/" + ch
+            tg_url = "".join(["https://", "t.me", "/s/", ch])
             html = fetch_url(tg_url)
             blocks = re.findall(r'<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>', html, re.S)
             for b in blocks[-15:]:
