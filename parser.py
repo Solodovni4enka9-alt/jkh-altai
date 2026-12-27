@@ -22,9 +22,9 @@ KEYWORDS = [
 ]
 
 RSS_SOURCES = [
-    "https://amic.ru",
-    "https://altapress.ru",
-    "https://gorno-altaisk.info"
+    "https://" + "www.amic.ru/rss/",
+    "https://" + "altapress.ru/rss",
+    "https://" + "www.gorno-altaisk.info/feed"
 ]
 
 TG_CHANNELS = [
@@ -74,11 +74,12 @@ def collect():
 
     for ch in TG_CHANNELS:
         try:
-            html = fetch_url("https://t.me" + ch)
+            tg_url = "https://" + "t.me/s/" + ch
+            html = fetch_url(tg_url)
             blocks = re.findall(r'<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>', html, re.S)
             for b in blocks[-15:]:
                 full = clean_text(b)
-                items.append((full, "https://t.me" + ch))
+                items.append((full, tg_url))
         except Exception:
             pass
 
