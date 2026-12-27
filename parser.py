@@ -1,8 +1,11 @@
+import io
 import json
 import re
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
+from PIL import Image
+import pytesseract
 
 TZ = timezone(timedelta(hours=7))
 
@@ -30,36 +33,49 @@ DIRECT_PAGES = [
 ]
 
 VK_GROUPS = [
-    "club229707176"
-]
-
-TG_CHANNELS = [
-    "barnaul_org",
-    "biysk_adm",
-    "gornoaltaisk_adm",
-    "altay_region_news",
-    "novosti_altaya"
+    "club229707176",
+    "adm_altay_rayon",
+    "barnaul22",
+    "biysk_typical",
+    "gornoaltaisk_online"
 ]
 
 RSS_SOURCES = [
     "".join(["https://", "www.amic.ru", "/rss/"]),
     "".join(["https://", "altapress.ru", "/rss"]),
-    "".join(["https://", "www.gorno-altaisk.info", "/feed"])
+    "".join(["https://", "www.gorno-altaisk.info", "/feed"]),
+    "".join(["https://", "katun24.ru", "/rss/"])
 ]
 
-def fetch_url(url):
+def fetch_bytes(url):
     req = urllib.request.Request(url, headers={
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
         "Accept-Language": "ru-RU,ru;q=0.9"
     })
     with urllib.request.urlopen(req, timeout=20) as resp:
-        raw = resp.read()
-        for enc in ("utf-8", "windows-1251"):
-            try:
-                return raw.decode(enc)
-            except Exception:
-                continue
-        return raw.decode("utf-8", errors="ignore")
+        return resp.read()
+
+def fetch_url(url):
+    raw = fetch_bytes(url)
+    for enc in ("utf-8", "windows-1251"):
+        try:
+            return raw.decode(enc)
+        except Exception:
+            continue
+    return raw.decode("utf-8", errors="ignore")
+
+def read_image_text(img_url):
+    try:
+        if img_url.startswith("//"):
+            img_url = "https:" + img_url
+        data = fetch_bytes(img_url)
+        img = Image.open(io.BytesIO(data))
+        if img.width < 300 or img.height < 200:
+            return ""
+        txt = pytesseract.image_to_string(img, lang="rus")
+        return re.sub(r"\s+", " ", txt).strip()
+    except Exception:
+        return ""
 
 def detect_type(text):
     t = text.lower()
@@ -76,7 +92,7 @@ def detect_type(text):
 def clean_text(raw):
     txt = re.sub(r"<[^>]+>", " ", raw)
     txt = re.sub(r"\s+", " ", txt).strip()
-    return txt[:380] + ("..." if len(txt) > 380 else "")
+    return txt[:420] + ("..." if len(txt) > 420 else "")
 
 def collect():
     items = []
@@ -96,21 +112,18 @@ def collect():
         try:
             vk_url = "".join(["https://", "m.vk", ".com/", vk])
             html = fetch_url(vk_url)
-            posts = re.findall(r'<div class="pi_text"[^>]*>(.*?)</div>', html, re.S)
-            for p in posts[:15]:
-                txt = clean_text(p)
+            post_blocks = re.findall(r'<div class="wall_item[^"]*"[^>]*>(.*?)</div>\s*</div>', html, re.S)
+            if not post_blocks:
+                post_blocks = re.findall(r'<div class="pi_text"[^>]*>(.*?)</div>', html, re.S)
+            for pb in post_blocks[:10]:
+                txt = clean_text(pb)
+                imgs = re.findall(r'src="([^"]+\.(?:jpg|jpeg|png)[^"]*)"', pb, re.I)
+                for im in imgs[:2]:
+                    ocr_txt = read_image_text(im)
+                    if len(ocr_txt) > 30:
+                        txt = clean_text(txt + " [Скан объявления]: " + ocr_txt)
                 if len(txt) > 25:
                     items.append((txt, vk_url))
-        except Exception:
-            pass
-
-    for ch in TG_CHANNELS:
-        try:
-            tg_url = "".join(["https://", "t.me", "/s/", ch])
-            html = fetch_url(tg_url)
-            blocks = re.findall(r'<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>', html, re.S)
-            for b in blocks[-15:]:
-                items.append((clean_text(b), tg_url))
         except Exception:
             pass
 
@@ -118,7 +131,7 @@ def collect():
         try:
             xml_data = fetch_url(rss)
             root = ET.fromstring(xml_data)
-            for item in root.findall(".//item")[:25]:
+            for item in root.findall(".//item")[:30]:
                 title = (item.findtext("title") or "")
                 desc = (item.findtext("description") or "")
                 link = (item.findtext("link") or "")
