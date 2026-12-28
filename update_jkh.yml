@@ -1,0 +1,27 @@
+name: Auto Update JKH Altai 24/7
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install OCR deps
+        run: pip install rapidocr-onnxruntime pillow numpy
+      - name: Run parser
+        run: python cloud_parser.py
+      - name: Commit jkh.json
+        run: |
+          git config user.name "NarodnyRadar Bot"
+          git config user.email "bot@narodnyradar.ru"
+          git add jkh.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto update JKH" && git push)
